@@ -13,7 +13,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -139,57 +142,68 @@ fun HomeScreen(
                         .padding(horizontal = 14.dp, vertical = cardPadding),
                     verticalArrangement = Arrangement.spacedBy(innerGap)
                 ) {
-                    // 金额展示区：吸收剩余高度，内容垂直居中。
-                    // 提醒槽固定高度预留：有没有「今天没记账」，高度恒定，金额行不跳位。
+                    // 提醒槽独立于金额区，贴输入卡左上角：金额区垂直居中时不会把提醒
+                    // 一起带到中间。固定高度占位，有没有提醒金额行都不跳位。
                     val reminderSlotHeight = if (compact) 28.dp else 32.dp
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(reminderSlotHeight),
+                        contentAlignment = Alignment.TopStart
+                    ) {
+                        if (!todayRecorded) {
+                            Row(
+                                modifier = Modifier
+                                    .background(
+                                        MaterialTheme.colorScheme.errorContainer,
+                                        SquircleShape(ControlCorner)
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    AppGlyphs.notice,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                // 关掉字体自带上下留白、行高锁成与图标同高，
+                                // 文字与铃铛的几何中心才真正落在同一水平线上。
+                                Text(
+                                    "今天还没记账，记一笔吧",
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    style = TextStyle(
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                        lineHeightStyle = LineHeightStyle(
+                                            alignment = LineHeightStyle.Alignment.Center,
+                                            trim = LineHeightStyle.Trim.Both
+                                        )
+                                    ),
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+                    }
+
+                    // 金额展示区：吸收剩余高度，金额行垂直居中、右侧对齐。
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
                         verticalArrangement = Arrangement.Center
                     ) {
-                        // 固定槽：始终占位，提醒出现/消失时金额不移位
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(reminderSlotHeight),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            if (!todayRecorded) {
-                                Row(
-                                    modifier = Modifier
-                                        .background(
-                                            MaterialTheme.colorScheme.errorContainer,
-                                            SquircleShape(ControlCorner)
-                                        )
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        AppGlyphs.notice,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        "今天还没记账，记一笔吧",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.Bottom
+                            horizontalArrangement = Arrangement.End
                         ) {
+                            // 按基线对齐：¥ 与数字的底线重合，不再因字号差 + 底边对齐错位。
                             Text(
                                 "¥",
                                 fontSize = 20.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.alignByBaseline()
                             )
                             Text(
                                 if (amountText.isEmpty()) "0" else amountText,
@@ -200,7 +214,8 @@ fun HomeScreen(
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
                                 },
-                                maxLines = 1
+                                maxLines = 1,
+                                modifier = Modifier.alignByBaseline()
                             )
                         }
                     }

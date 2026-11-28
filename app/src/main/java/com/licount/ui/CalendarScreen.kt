@@ -479,11 +479,11 @@ private fun RowScope.DayCell(
             ) {
                 Text(
                     "$day",
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     softWrap = false,
                     style = TextStyle(
-                        lineHeight = 14.sp,
+                        lineHeight = 15.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                         lineHeightStyle = LineHeightStyle(
                             alignment = LineHeightStyle.Alignment.Center,
@@ -535,12 +535,13 @@ private fun shortMoney(fen: Long): String {
 }
 
 /**
- * 格子金额：先按 9sp 排版，一旦检测到横向溢出就自动降字号（最低 7sp），
- * 保证数字完整显示，而不是被格子裁掉半截。
+ * 格子金额：先按 11sp 排版，一旦检测到横向溢出就自动降字号（最低 8sp），
+ * 保证数字完整显示，而不是被格子裁掉半截。格子现在整格不裁剪、不填色，
+ * 字号放大后仍有完整的降档空间。
  */
 @Composable
 private fun DayAmount(text: String, color: Color) {
-    var fontSize by remember(text) { mutableStateOf(9.sp) }
+    var fontSize by remember(text) { mutableStateOf(11.sp) }
     Text(
         text = text,
         color = color,
@@ -558,7 +559,7 @@ private fun DayAmount(text: String, color: Color) {
         ),
         modifier = Modifier.fillMaxWidth(),
         onTextLayout = { result ->
-            if (result.didOverflowWidth && fontSize.value > 7f) {
+            if (result.didOverflowWidth && fontSize.value > 8f) {
                 fontSize = (fontSize.value - 0.5f).sp
             }
         }
