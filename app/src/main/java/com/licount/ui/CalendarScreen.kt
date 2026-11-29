@@ -34,7 +34,7 @@ import java.util.Locale
 
 /**
  * 日历页：整块卡片内的月历网格，每格显示当天支出（无支出但有收入时显示收入），
- * 下方另有一张独立的「高消费日均」卡（取当月支出最高的 3 天求平均）。
+ * 下方另有一张独立的「分类日均」卡（当月支出最高的 3 个分类，按整月天数摊到每天）。
  * 可切换月份；点击某天用全宽底部弹层展示当天明细，明细沿用流水页的记录卡片与编辑/删除能力。
  * 点某一笔时在该行就地展开编辑卡，当天其他记录保持原位，不会把明细弹层收起。
  */
@@ -87,16 +87,23 @@ fun CalendarScreen(
     val isCurrentMonth = year == now.get(Calendar.YEAR) && month == now.get(Calendar.MONTH)
     val today = now.get(Calendar.DAY_OF_MONTH)
 
-    // 本月合计首页已经有了，日历页只留一个日历专属的洞察：花得最猛的几天平均是多少。
-    // 只统计有支出的日子；不足 3 天就按实际天数平均，避免把没花钱的 0 摊进去拉低数值。
-    val topExpenseDays = remember(byDay) {
-        byDay.mapNotNull { (day, txs) ->
-            val expense = txs.filter { it.amountFen > 0 }.sumOf { it.amountFen }
-            if (expense > 0) day to expense else null
-        }.sortedByDescending { it.second }.take(3)
+    // 本月合计首页已经有了，日历页只留一个日历专属的洞察：各分类平均每天花多少。
+    // 分母统一用「当月自然天数」，而不是该分类有支出的天数——否则房租这种
+    // 只记了一天的分类会以整笔金额霸占榜首，日均就失去意义了。
+    // 所有分类分母相同，所以排名与分类总额一致，但展示的是日均量级而非总额。
+    val topCategoryAverages = remember(byDay, daysInMonth) {
+        val totals = mutableMapOf<String, Long>()
+        byDay.values.forEach { txs ->
+            txs.forEach { tx ->
+                if (tx.amountFen > 0) {
+                    totals[tx.category] = (totals[tx.category] ?: 0L) + tx.amountFen
+                }
+            }
+        }
+        totals.map { (key, sum) ->
+            CategoryDailyAverage(key, sum / daysInMonth, sum)
+        }.sortedByDescending { it.averageFen }.take(3)
     }
-    val peakAverage = if (topExpenseDays.isEmpty()) 0L
-    else topExpenseDays.sumOf { it.second } / topExpenseDays.size
 
     fun shiftMonth(delta: Int) {
         val cal = Calendar.getInstance().apply {
@@ -209,66 +216,93 @@ fun CalendarScreen(
             }
         }
 
-        // 独立的「高消费日均」块：本月支出/收入首页已有，这里不重复。
-        // 取当月支出最高的 3 天求平均，看的是「花得最猛的几天」的量级，
-        // 既不会被大量小额日常摊薄，也不受当月是否过完影响。
+        // 独立的「分类日均」块：本月支出/收入首页已有，这里不重复。
+        // 只列出日均最高的 3 个分类，并给出当月总额方便核对；分母口径写在脚注里。
         DashboardCard(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "高消费日均 · 前 3 天",
+                    "分类日均 · 前 3",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (topExpenseDays.isEmpty()) {
+                if (topCategoryAverages.isEmpty()) {
                     Text(
                         "该月还没有支出记录",
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    val averageText = "¥${formatMoney(peakAverage)}"
-                    Text(
-                        averageText,
-                        fontSize = when {
-                            averageText.length >= 11 -> 18.sp
-                            averageText.length >= 9 -> 22.sp
-                            else -> 26.sp
-                        },
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    // 列出参与计算的日期与金额，上面的均值可直接核对
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        topExpenseDays.forEach { (day, fen) ->
-                            Text(
-                                "${month + 1}/$day  ¥${shortMoney(fen)}",
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // 极小金额整除后可能是 0，兜底 1 避免比例条出现 0/0 = NaN
+                    val ceiling = topCategoryAverages.first().averageFen.coerceAtLeast(1L)
+                    topCategoryAverages.forEach { item ->
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    CategoryGlyphs.byKey(item.key),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    Category.byKey(item.key).label,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    "¥${formatMoney(item.averageFen)}",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                Text(
+                                    "/天",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            // 相对最高分类的细条，三个分类的量级一眼可比
+                            Box(
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .padding(start = 26.dp)
                                     .background(
                                         MaterialTheme.colorScheme.surfaceContainerHigh,
                                         SquircleCapsule
                                     )
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(
+                                            (item.averageFen.toFloat() / ceiling)
+                                                .coerceIn(0f, 1f)
+                                        )
+                                        .height(4.dp)
+                                        .background(
+                                            MaterialTheme.colorScheme.primary,
+                                            SquircleCapsule
+                                        )
+                                )
+                            }
+                            Text(
+                                "当月共 ¥${formatMoney(item.totalFen)}",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 26.dp)
                             )
                         }
                     }
                     Text(
-                        "按 ${month + 1} 月支出最高的 ${topExpenseDays.size} 天平均计算",
+                        "按 ${month + 1} 月共 $daysInMonth 天平均计算",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -547,6 +581,13 @@ private fun RowScope.DayCell(
  * 日历格子里空间有限，用整数 + 万 / k 缩写保证完整显示；
  * 精确金额在点开当天明细里看。最长形如「-99万 / -99k / -12.5」。
  */
+/** 分类日均卡的一行数据：日均、当月总额（用于核对）。 */
+private data class CategoryDailyAverage(
+    val key: String,
+    val averageFen: Long,
+    val totalFen: Long
+)
+
 private fun shortMoney(fen: Long): String {
     val yuan = fen / 100.0
     return when {
