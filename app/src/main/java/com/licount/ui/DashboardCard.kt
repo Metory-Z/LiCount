@@ -1,12 +1,20 @@
 package com.licount.ui
 
 import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -17,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.licount.ui.theme.rememberIsDarkTheme
@@ -96,14 +105,34 @@ fun DashboardCard(
     }
 
     if (onClick != null) {
+        // 与 PressSurface 同一套「按下淡入底色」反馈：不用 Material 默认的矩形水波纹，
+        // 也不像 indication = null 那样整张可点却毫无反应。淡色叠在卡片底色之上、内容之下，
+        // 所有可点卡片（流水行、统计分类行、各类卡片）因此只有一种按压语言。
+        val interaction = remember { MutableInteractionSource() }
+        val pressed by interaction.collectIsPressedAsState()
+        val alpha by animateFloatAsState(
+            targetValue = if (pressed) 1f else 0f,
+            animationSpec = tween(durationMillis = 100),
+            label = "card-press"
+        )
+        val fill = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f * alpha)
         Surface(
-            onClick = onClick,
-            modifier = baseModifier,
+            modifier = baseModifier.clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            ),
             shape = shape,
             color = color,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp
-        ) { body() }
+        ) {
+            Box {
+                Box(Modifier.matchParentSize().background(fill))
+                body()
+            }
+        }
     } else {
         Surface(
             modifier = baseModifier,

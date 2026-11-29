@@ -7,7 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -378,20 +377,16 @@ private fun FloatingNavigation(
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                                 label = "nav-fg-$index"
                             )
-                            Box(
-                                Modifier
-                                    .clip(SquircleCapsule)
-                                    .clickable(
-                                        interactionSource = null,
-                                        indication = null,
-                                        role = Role.Tab,
-                                        onClick = { onSelect(index) }
-                                    )
-                                    .semantics {
-                                        // 显式 receiver：FloatingNavigation 的参数也叫 selected（Int），会遮蔽语义属性
-                                        this.selected = active
-                                        stateDescription = if (active) "已选中" else "未选中"
-                                    }
+                            // 与卡片、按键共用 PressSurface 的淡入按压反馈，不再零反馈
+                            PressSurface(
+                                onClick = { onSelect(index) },
+                                shape = SquircleCapsule,
+                                role = Role.Tab,
+                                modifier = Modifier.semantics {
+                                    // 显式 receiver：FloatingNavigation 的参数也叫 selected（Int），会遮蔽语义属性
+                                    this.selected = active
+                                    stateDescription = if (active) "已选中" else "未选中"
+                                }
                             ) {
                                 Box(
                                     Modifier.width(itemWidth).height(itemHeight),
