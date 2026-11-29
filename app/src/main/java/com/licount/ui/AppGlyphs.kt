@@ -144,30 +144,46 @@ object AppGlyphs {
         }
     }
 
-    /** 导出：托盘 + 向上箭头。 */
+    /**
+     * 导出备份：开口向上的托盘 + 从托盘里向外升起的箭头。
+     * 托盘不封顶（只有 U 形三边），箭头竖干可以一直伸进托盘内部而不会与横线交叉，
+     * 22dp 下也不会像旧版那样把「盒子 + 箭头」粘成一团。
+     */
     val upload: ImageVector by lazy {
         glyph("Upload") {
             strokePath {
-                box(3.5f, 9f, 20.5f, 20f, 2f)
+                // U 形托盘：底角圆润，左右竖边只到 14.5，中间留空给箭头
+                moveTo(4f, 14.5f)
+                lineTo(4f, 18.5f)
+                quadTo(4f, 20f, 5.5f, 20f)
+                lineTo(18.5f, 20f)
+                quadTo(20f, 20f, 20f, 18.5f)
+                lineTo(20f, 14.5f)
+                // 向上箭头：竖干从托盘内一直伸出到顶部
                 moveTo(12f, 16.5f)
                 lineTo(12f, 4f)
-                moveTo(8f, 8f)
+                moveTo(8.5f, 7.5f)
                 lineTo(12f, 4f)
-                lineTo(16f, 8f)
+                lineTo(15.5f, 7.5f)
             }
         }
     }
 
-    /** 导入：托盘 + 向下箭头。 */
+    /** 从文件恢复：与导出完全镜像的托盘 + 向下箭头，尖端落进托盘开口。 */
     val download: ImageVector by lazy {
         glyph("Download") {
             strokePath {
-                box(3.5f, 9f, 20.5f, 20f, 2f)
+                moveTo(4f, 14.5f)
+                lineTo(4f, 18.5f)
+                quadTo(4f, 20f, 5.5f, 20f)
+                lineTo(18.5f, 20f)
+                quadTo(20f, 20f, 20f, 18.5f)
+                lineTo(20f, 14.5f)
                 moveTo(12f, 4f)
                 lineTo(12f, 16.5f)
-                moveTo(8f, 12.5f)
+                moveTo(8.5f, 13f)
                 lineTo(12f, 16.5f)
-                lineTo(16f, 12.5f)
+                lineTo(15.5f, 13f)
             }
         }
     }
