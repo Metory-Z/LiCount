@@ -18,6 +18,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,7 +32,7 @@ import java.util.Locale
 /**
  * 首页：一整块记账面板，整页不滚动。
  *
- * 顶部一条紧凑的本月收支信息条；下方一张完整输入卡，内部依次是
+ * 顶部一条紧凑的收支信息条（本月支出 / 本日支出 / 本月收入）；下方一张完整输入卡，内部依次是
  * 提醒槽（固定高度预留，有无提醒均占位）、金额展示区（居中吸收剩余高度）、
  * 收支切换、单行横滑分类、数字键盘与保存。
  * 键盘固定行高，始终位于卡片底部、悬浮导航栏上方，任何屏幕高度下都无需上滑。
@@ -41,6 +42,7 @@ import java.util.Locale
 fun HomeScreen(
     monthExpense: Long,
     monthIncome: Long,
+    todayExpense: Long = 0L,
     todayRecorded: Boolean,
     onSave: (amountFen: Long, category: String) -> Unit,
     categoryCounts: Map<String, Int> = emptyMap(),
@@ -89,30 +91,26 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(outerGap)
         ) {
-            // ===== 顶部信息条：本月支出 / 收入，固定一行 =====
+            // ===== 顶部信息条：本月支出 / 本日支出 / 本月收入，固定一行 =====
+            // 输入卡是 weight(1f)、卡内金额区也是 weight(1f)，顶部条每长高 1dp，
+            // 金额区就少 1dp。所以「本日支出」不加第二行上下结构，而是与「本月支出」
+            // 一样做成「标签 + 数值」的横向紧凑行：两行合起来约等于原来一行，
+            // 再把上下 padding 收 2dp 抵消，整条卡片高度保持不变，金额区不被压缩。
             DashboardCard(
                 contentPadding = PaddingValues(
                     horizontal = 16.dp,
-                    vertical = if (compact) 8.dp else 10.dp
+                    vertical = if (compact) 6.dp else 8.dp
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            "本月支出",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            formatMoney(monthExpense),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.error
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SummaryLine("本月支出", monthExpense, strong = true)
+                        SummaryLine("本日支出", todayExpense, strong = false)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
@@ -284,6 +282,38 @@ fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * 顶部信息条里的「标签 + 数值」横向行。
+ * 标签固定宽度让本月 / 本日两行的数值左边缘对齐；金额过长时按长度降字号，
+ * 与日历格金额一样优先保证不被拦腰裁掉。
+ */
+@Composable
+private fun SummaryLine(label: String, fen: Long, strong: Boolean) {
+    val value = formatMoney(fen)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            fontSize = 11.sp,
+            maxLines = 1,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(52.dp)
+        )
+        Text(
+            value,
+            fontSize = when {
+                value.length >= 11 -> if (strong) 12.sp else 11.sp
+                value.length >= 9 -> if (strong) 14.sp else 13.sp
+                else -> if (strong) 16.sp else 15.sp
+            },
+            fontWeight = if (strong) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.error
+        )
     }
 }
 

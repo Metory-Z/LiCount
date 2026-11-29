@@ -35,6 +35,8 @@ import kotlinx.coroutines.withContext
 data class DashboardData(
     val monthExpense: Long = 0,
     val monthIncome: Long = 0,
+    /** 今日支出合计（分），首页顶部信息条用。 */
+    val todayExpense: Long = 0,
     /** 今天是否已经有记账记录（未记则在首页提醒）。 */
     val todayRecorded: Boolean = false,
     /** 全部记录（按时间倒序），流水页与备份计数用。 */
@@ -121,6 +123,10 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
             DashboardData(
                 monthExpense = expense,
                 monthIncome = income,
+                // 与 todayRecorded 用同一个 dayStart 口径，跨天时随 clock 自动重算
+                todayExpense = all.filter {
+                    it.amountFen > 0 && TimeUtils.dayStart(it.timestamp) == window.dayStart
+                }.sumOf { it.amountFen },
                 todayRecorded = all.any { TimeUtils.dayStart(it.timestamp) == window.dayStart },
                 recent = all
             )

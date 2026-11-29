@@ -180,6 +180,7 @@ private fun AppContent(vm: MainViewModel) {
                     0 -> HomeScreen(
                         monthExpense = dashboard.monthExpense,
                         monthIncome = dashboard.monthIncome,
+                        todayExpense = dashboard.todayExpense,
                         todayRecorded = dashboard.todayRecorded,
                         onSave = { amount, cat -> vm.addTransaction(amount, cat) },
                         categoryCounts = categoryCounts,
