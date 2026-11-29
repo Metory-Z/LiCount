@@ -6,7 +6,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -139,6 +142,8 @@ fun RecentDeletedDialog(
     onClear: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    // 逐笔删除有撤销 + 最近删除两层保险，清空却是不可逆的，因此单独加一次确认。
+    var confirmClear by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = SquircleShape(CardCorner),
@@ -155,10 +160,8 @@ fun RecentDeletedDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (items.isEmpty()) {
-                    Text(
-                        "暂无删除记录",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    EmptyHint(
+                        "还没有删除记录",
                         modifier = Modifier.padding(vertical = 16.dp)
                     )
                 } else {
@@ -169,12 +172,36 @@ fun RecentDeletedDialog(
         confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
         dismissButton = {
             if (items.isNotEmpty()) {
-                TextButton(onClick = onClear) {
+                TextButton(onClick = { confirmClear = true }) {
                     Text("清空", color = MaterialTheme.colorScheme.error)
                 }
             }
         }
     )
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            shape = SquircleShape(CardCorner),
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text("清空最近删除？", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Text(
+                    "这 ${items.size} 条记录将无法再找回，确定要清空吗？",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    onClear()
+                }) { Text("清空", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("取消") }
+            }
+        )
+    }
 }
 
 @Composable

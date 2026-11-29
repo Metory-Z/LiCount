@@ -40,30 +40,12 @@ fun RecordsScreen(
     }
 
     if (transactions.isEmpty()) {
-        Column(
-            modifier = modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                AppGlyphs.empty,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                modifier = Modifier.size(56.dp)
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "还没有记录",
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "去首页记下第一笔吧",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        EmptyState(
+            glyph = AppGlyphs.empty,
+            title = "还没有记录",
+            subtitle = "去首页记下第一笔吧",
+            modifier = modifier.fillMaxSize()
+        )
         return
     }
 

@@ -2,7 +2,6 @@ package com.licount.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -85,24 +84,12 @@ fun StatsScreen(
     }
 
     if (transactions.isEmpty()) {
-        Column(
-            modifier = modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                AppGlyphs.stats,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(44.dp)
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "暂无数据",
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        EmptyState(
+            glyph = AppGlyphs.stats,
+            title = "还没有记录",
+            subtitle = "本月有收支后，这里会显示趋势和分类占比",
+            modifier = modifier.fillMaxSize()
+        )
         return
     }
 
@@ -213,10 +200,8 @@ fun StatsScreen(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                 )
                 if (list.isEmpty()) {
-                    Text(
-                        "暂无支出记录",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    EmptyHint(
+                        "还没有支出记录",
                         modifier = Modifier.padding(vertical = 12.dp)
                     )
                 } else {
@@ -486,13 +471,8 @@ private fun CategoryBar(
     onClick: () -> Unit
 ) {
     DashboardCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(
-                interactionSource = null,
-                indication = null,
-                onClick = onClick
-            ),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         radius = BlockCorner
     ) {

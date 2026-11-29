@@ -16,6 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -229,11 +233,7 @@ fun CalendarScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (topCategoryAverages.isEmpty()) {
-                    Text(
-                        "该月还没有支出记录",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    EmptyHint("该月还没有支出记录")
                 } else {
                     // 极小金额整除后可能是 0，兜底 1 避免比例条出现 0/0 = NaN
                     val ceiling = topCategoryAverages.first().averageFen.coerceAtLeast(1L)
@@ -433,10 +433,8 @@ fun CalendarScreen(
                 }
 
                 if (dayTxs.isEmpty()) {
-                    Text(
-                        "这天没有记录",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    EmptyHint(
+                        "这一天还没有记录",
                         modifier = Modifier.padding(vertical = 12.dp)
                     )
                 } else {
@@ -505,6 +503,21 @@ private fun RowScope.DayCell(
         else -> MaterialTheme.colorScheme.onSurface
     }
 
+    // 读屏时把「几号 / 今天 / 已选中 / 有多少钱」合成一句，而不是让 TalkBack
+    // 把日期数字和缩写金额拆成两个互不相干的节点念出来。
+    val a11yText = buildString {
+        append("${day}日")
+        if (isToday) append("，今天")
+        if (isSelected) append("，已选中")
+        if (txs.isEmpty()) {
+            append("，没有记录")
+        } else {
+            append("，${txs.size} 笔")
+            if (expense > 0) append("，支出 ¥${formatMoney(expense)}")
+            if (income > 0) append("，收入 ¥${formatMoney(income)}")
+        }
+    }
+
     // 默认 clickable 会铺一层矩形水波纹，整格 58dp 的方形灰底既压住金额，
     // 又和圆徽章不是一个语言；选中态已由日期徽章表达，这里不要 ripple。
     Box(
@@ -519,8 +532,14 @@ private fun RowScope.DayCell(
                 .clickable(
                     interactionSource = null,
                     indication = null,
+                    role = Role.Button,
                     onClick = onClick
-                ),
+                )
+                .semantics(mergeDescendants = true) {
+                    contentDescription = a11yText
+                    if (isSelected) stateDescription = "已选中"
+                    else if (isToday) stateDescription = "今天"
+                },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
