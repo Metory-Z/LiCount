@@ -244,22 +244,24 @@ object AppGlyphs {
 
     /**
      * 今日未记录提醒：铃铛，与分类/导航图标同一套 24 网格、1.8dp 圆头描边。
-     * 三笔彼此留白：钟身（圆顶收腰 + 底沿外扩，一笔闭合）、顶部小圆钮、
-     * 底沿下方的铃舌弧。缩到 15dp 时笔画不会相交粘成一团。
+     * 钟身拱顶用两段二次贝塞尔在顶点水平相切，是一整片圆润的鼓顶而不是折角；
+     * 顶部不再画半圆钮，只留一颗实心小圆点，缩到 15dp 时也是干净的一点。
      */
     val notice: ImageVector by lazy {
         glyph("Notice") {
             strokePath {
-                moveTo(6f, 16f)
-                quadTo(6f, 8.5f, 12f, 5.5f)
-                quadTo(18f, 8.5f, 18f, 16f)
-                lineTo(19.5f, 18f)
-                lineTo(4.5f, 18f)
+                moveTo(5.5f, 16f)
+                quadTo(5.5f, 6.5f, 12f, 6.5f)
+                quadTo(18.5f, 6.5f, 18.5f, 16f)
+                lineTo(20f, 18f)
+                lineTo(4f, 18f)
                 close()
-                moveTo(10.5f, 3.2f)
-                quadTo(12f, 1.8f, 13.5f, 3.2f)
                 moveTo(10f, 20.5f)
                 quadTo(12f, 22.2f, 14f, 20.5f)
+            }
+            // 实心铃钮：用 fill 而不是描边，小尺寸下才不会糊成一圈线
+            path(fill = SolidColor(Color.Black)) {
+                ellipse(12f, 3.5f, 1.25f, 1.25f)
             }
         }
     }

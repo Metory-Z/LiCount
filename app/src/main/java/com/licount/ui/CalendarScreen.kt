@@ -33,7 +33,8 @@ import java.util.Calendar
 import java.util.Locale
 
 /**
- * 日历页：整块卡片内的月历网格，每格显示当天支出（无支出但有收入时显示收入）。
+ * 日历页：整块卡片内的月历网格，每格显示当天支出（无支出但有收入时显示收入），
+ * 下方另有一张独立的「高消费日均」卡（取当月支出最高的 3 天求平均）。
  * 可切换月份；点击某天用全宽底部弹层展示当天明细，明细沿用流水页的记录卡片与编辑/删除能力。
  * 点某一笔时在该行就地展开编辑卡，当天其他记录保持原位，不会把明细弹层收起。
  */
@@ -86,8 +87,16 @@ fun CalendarScreen(
     val isCurrentMonth = year == now.get(Calendar.YEAR) && month == now.get(Calendar.MONTH)
     val today = now.get(Calendar.DAY_OF_MONTH)
 
-    val monthExpense = byDay.values.flatten().filter { it.amountFen > 0 }.sumOf { it.amountFen }
-    val monthIncome = byDay.values.flatten().filter { it.amountFen < 0 }.sumOf { -it.amountFen }
+    // 本月合计首页已经有了，日历页只留一个日历专属的洞察：花得最猛的几天平均是多少。
+    // 只统计有支出的日子；不足 3 天就按实际天数平均，避免把没花钱的 0 摊进去拉低数值。
+    val topExpenseDays = remember(byDay) {
+        byDay.mapNotNull { (day, txs) ->
+            val expense = txs.filter { it.amountFen > 0 }.sumOf { it.amountFen }
+            if (expense > 0) day to expense else null
+        }.sortedByDescending { it.second }.take(3)
+    }
+    val peakAverage = if (topExpenseDays.isEmpty()) 0L
+    else topExpenseDays.sumOf { it.second } / topExpenseDays.size
 
     fun shiftMonth(delta: Int) {
         val cal = Calendar.getInstance().apply {
@@ -108,11 +117,11 @@ fun CalendarScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp)
-            .padding(top = 8.dp, bottom = bottomInset + 12.dp)
+            .padding(top = 8.dp, bottom = bottomInset + 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 月份头、星期、网格、本月合计装进同一张卡，元素不再散落在近背景色上
-        // 页面 14dp / 卡内 8dp 是为了把宽度尽量让给 7 列格子，避免金额被裁；
-        // 底部合计行另外单独补 8dp，让文字与首页一样距卡片边 16dp。
+        // 月份头、星期、网格装进同一张卡，元素不再散落在近背景色上。
+        // 页面 14dp / 卡内 8dp 是为了把宽度尽量让给 7 列格子，避免金额被裁。
         // 主卡沿用 DashboardCard 默认的 32dp 大卡圆角，与首页 / 统计一致。
         DashboardCard(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 16.dp),
@@ -197,63 +206,72 @@ fun CalendarScreen(
                         }
                     }
                 }
+            }
+        }
 
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        // 独立的「高消费日均」块：本月支出/收入首页已有，这里不重复。
+        // 取当月支出最高的 3 天求平均，看的是「花得最猛的几天」的量级，
+        // 既不会被大量小额日常摊薄，也不受当月是否过完影响。
+        DashboardCard(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "高消费日均 · 前 3 天",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-
-                // 本月合计：两列各占一半，金额按长度自动降字号，长数字不会被拦腰裁掉。
-                // 单独补 8dp 让文字缩进与首页 / 流水的 16dp 一致，网格宽度不受影响。
-                val expenseText = formatMoney(monthExpense)
-                val incomeText = formatMoney(monthIncome)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "本月支出",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            expenseText,
-                            fontSize = when {
-                                expenseText.length >= 11 -> 14.sp
-                                expenseText.length >= 9 -> 16.sp
-                                else -> 18.sp
-                            },
-                            maxLines = 1,
-                            softWrap = false,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.End
+                if (topExpenseDays.isEmpty()) {
+                    Text(
+                        "该月还没有支出记录",
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    val averageText = "¥${formatMoney(peakAverage)}"
+                    Text(
+                        averageText,
+                        fontSize = when {
+                            averageText.length >= 11 -> 18.sp
+                            averageText.length >= 9 -> 22.sp
+                            else -> 26.sp
+                        },
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    // 列出参与计算的日期与金额，上面的均值可直接核对
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            "本月收入",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            incomeText,
-                            fontSize = when {
-                                incomeText.length >= 11 -> 14.sp
-                                incomeText.length >= 9 -> 16.sp
-                                else -> 18.sp
-                            },
-                            maxLines = 1,
-                            softWrap = false,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        topExpenseDays.forEach { (day, fen) ->
+                            Text(
+                                "${month + 1}/$day  ¥${shortMoney(fen)}",
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                textAlign = TextAlign.Center,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        SquircleCapsule
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                        }
                     }
+                    Text(
+                        "按 ${month + 1} 月支出最高的 ${topExpenseDays.size} 天平均计算",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -453,6 +471,8 @@ private fun RowScope.DayCell(
         else -> MaterialTheme.colorScheme.onSurface
     }
 
+    // 默认 clickable 会铺一层矩形水波纹，整格 58dp 的方形灰底既压住金额，
+    // 又和圆徽章不是一个语言；选中态已由日期徽章表达，这里不要 ripple。
     Box(
         modifier = Modifier
             .weight(1f)
@@ -462,7 +482,11 @@ private fun RowScope.DayCell(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .clickable(onClick = onClick),
+                .clickable(
+                    interactionSource = null,
+                    indication = null,
+                    onClick = onClick
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
