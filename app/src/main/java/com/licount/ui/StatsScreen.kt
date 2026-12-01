@@ -5,18 +5,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -25,6 +29,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,8 +38,10 @@ import com.licount.data.Transaction
 import java.util.Calendar
 
 /**
- * 统计页：本月每日收支趋势图（FlClash 流量图风格）+ 各分类支出占比。
- * 点任一分类卡片会在底部弹层里展开该分类本月的全部支出明细，可直接编辑或删除。
+ * 统计页：所选月份的每日收支趋势图（FlClash 流量图风格）+ 各分类支出占比。
+ * 月份可前后切换，与日历页一样自己从全部记录里按月取数；趋势横轴固定铺满当月
+ * 自然天数（28~31），没有记录的日期为 0，只有一两笔时也不会退化成一个点或一条线。
+ * 点任一分类卡片会在底部弹层里展开该分类当月的全部支出明细，可直接编辑或删除。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,9 +55,48 @@ fun StatsScreen(
 ) {
     var selectedKey by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Transaction?>(null) }
+    val listState = rememberLazyListState()
 
-    val expenseByCategory = remember(transactions) {
-        transactions
+    val now = Calendar.getInstance()
+    var year by rememberSaveable { mutableStateOf(now.get(Calendar.YEAR)) }
+    var month by rememberSaveable { mutableStateOf(now.get(Calendar.MONTH)) } // 0-based
+    val isCurrentMonth = year == now.get(Calendar.YEAR) && month == now.get(Calendar.MONTH)
+
+    fun shiftMonth(delta: Int) {
+        val cal = Calendar.getInstance().apply {
+            clear()
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, month + delta)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+        year = cal.get(Calendar.YEAR)
+        month = cal.get(Calendar.MONTH)
+        // 换月后旧分类弹层的数据已不属于当前月，直接收起
+        selectedKey = null
+        editing = null
+    }
+
+    // 所选月份的记录；复用同一个 Calendar，避免每笔都新建实例
+    val monthTransactions = remember(transactions, year, month) {
+        val cal = Calendar.getInstance()
+        transactions.filter { tx ->
+            cal.timeInMillis = tx.timestamp
+            cal.get(Calendar.YEAR) == year && cal.get(Calendar.MONTH) == month
+        }
+    }
+
+    // 整月天数：横轴必须是 1 号到月末，哪怕当月只记了一两天
+    val daysInMonth = remember(year, month) {
+        Calendar.getInstance().apply {
+            clear()
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, month)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
+
+    val expenseByCategory = remember(monthTransactions) {
+        monthTransactions
             .filter { it.amountFen > 0 }
             .groupBy { it.category }
             .mapValues { (_, list) -> list.sumOf { it.amountFen } }
@@ -59,105 +105,141 @@ fun StatsScreen(
     }
     val totalExpense = expenseByCategory.sumOf { it.second }
 
-    // 每日支出/收入序列（下标 = 日 - 1）。趋势画到今天为止；
-    // 不用 remember 缓存天数，否则 App 常驻跨天/跨月后横轴不会跟着更新。
-    val dayCount = Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
-    val dailyExpense = remember(transactions, dayCount) {
-        val arr = LongArray(dayCount)
-        transactions.forEach { tx ->
-            val day = Calendar.getInstance()
-                .apply { timeInMillis = tx.timestamp }
-                .get(Calendar.DAY_OF_MONTH)
-            if (day in 1..dayCount && tx.amountFen > 0) arr[day - 1] += tx.amountFen
+    // 每日支出/收入序列（下标 = 日 - 1），长度固定为当月天数；
+    // 没有记录的日期保持 0，曲线一路画到月末。
+    val dailyExpense = remember(monthTransactions, daysInMonth) {
+        val arr = LongArray(daysInMonth)
+        val cal = Calendar.getInstance()
+        monthTransactions.forEach { tx ->
+            cal.timeInMillis = tx.timestamp
+            val day = cal.get(Calendar.DAY_OF_MONTH)
+            if (day in 1..daysInMonth && tx.amountFen > 0) arr[day - 1] += tx.amountFen
         }
         arr.toList()
     }
-    val dailyIncome = remember(transactions, dayCount) {
-        val arr = LongArray(dayCount)
-        transactions.forEach { tx ->
-            val day = Calendar.getInstance()
-                .apply { timeInMillis = tx.timestamp }
-                .get(Calendar.DAY_OF_MONTH)
-            if (day in 1..dayCount && tx.amountFen < 0) arr[day - 1] += -tx.amountFen
+    val dailyIncome = remember(monthTransactions, daysInMonth) {
+        val arr = LongArray(daysInMonth)
+        val cal = Calendar.getInstance()
+        monthTransactions.forEach { tx ->
+            cal.timeInMillis = tx.timestamp
+            val day = cal.get(Calendar.DAY_OF_MONTH)
+            if (day in 1..daysInMonth && tx.amountFen < 0) arr[day - 1] += -tx.amountFen
         }
         arr.toList()
     }
 
-    if (transactions.isEmpty()) {
-        EmptyState(
-            glyph = AppGlyphs.stats,
-            title = "还没有记录",
-            subtitle = "本月有收支后，这里会显示趋势和分类占比",
-            modifier = modifier.fillMaxSize()
-        )
-        return
-    }
+    // 换月后列表回到顶部，避免停在上个月分类列表的中间
+    LaunchedEffect(year, month) { listState.scrollToItem(0) }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 20.dp, end = 20.dp, top = 8.dp,
-            bottom = bottomInset + 12.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // 每日收支趋势图
-        item {
-            DashboardCard(
-                contentPadding = DashboardCardPadding,
-                modifier = Modifier.fillMaxWidth()
+    // 月份切换独立放在内容之外：某个月没有记录时也能切走，不会被空态困住
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            IconButton(onClick = { shiftMonth(-1) }, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "上个月",
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Text(
+                "${year}年${month + 1}月",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+            IconButton(onClick = { shiftMonth(1) }, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "下个月",
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        if (monthTransactions.isEmpty()) {
+            EmptyState(
+                glyph = AppGlyphs.stats,
+                title = "还没有记录",
+                subtitle = "这个月有收支后，这里会显示趋势和分类占比",
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(
+                    start = 20.dp, end = 20.dp, top = 4.dp,
+                    bottom = bottomInset + 12.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                // 每日收支趋势图
+                item {
+                    DashboardCard(
+                        contentPadding = DashboardCardPadding,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            "本月趋势",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Legend("支出", MaterialTheme.colorScheme.error)
-                            Legend("收入", MaterialTheme.colorScheme.primary)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    if (isCurrentMonth) "本月趋势" else "${month + 1}月趋势",
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Legend("支出", MaterialTheme.colorScheme.error)
+                                    Legend("收入", MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            TrendChart(
+                                expense = dailyExpense,
+                                income = dailyIncome,
+                                expenseColor = MaterialTheme.colorScheme.error,
+                                incomeColor = MaterialTheme.colorScheme.primary,
+                                gridColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
                         }
                     }
-                    TrendChart(
-                        expense = dailyExpense,
-                        income = dailyIncome,
-                        expenseColor = MaterialTheme.colorScheme.error,
-                        incomeColor = MaterialTheme.colorScheme.primary,
-                        gridColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                }
+                items(expenseByCategory, key = { it.first }) { (key, amount) ->
+                    val cat = Category.byKey(key)
+                    val ratio = if (totalExpense == 0L) 0f else amount.toFloat() / totalExpense
+                    CategoryBar(
+                        cat = cat,
+                        amount = amount,
+                        ratio = ratio,
+                        onClick = {
+                            selectedKey = key
+                            editing = null
+                        }
                     )
                 }
             }
-        }
-        items(expenseByCategory, key = { it.first }) { (key, amount) ->
-            val cat = Category.byKey(key)
-            val ratio = if (totalExpense == 0L) 0f else amount.toFloat() / totalExpense
-            CategoryBar(
-                cat = cat,
-                amount = amount,
-                ratio = ratio,
-                onClick = {
-                    selectedKey = key
-                    editing = null
-                }
-            )
         }
     }
 
     // 分类明细：与日历当天明细同一套全宽底部弹层，记录可就地编辑/删除
     selectedKey?.let { key ->
         val cat = Category.byKey(key)
-        val list = remember(transactions, key) {
-            transactions.filter { it.amountFen > 0 && it.category == key }
+        val list = remember(monthTransactions, key) {
+            monthTransactions.filter { it.amountFen > 0 && it.category == key }
                 .sortedByDescending { it.timestamp }
         }
         val sum = list.sumOf { it.amountFen }
         val ratioText = if (totalExpense > 0L) {
-            " · 占本月支出 ${(sum.toFloat() / totalExpense * 100).toInt()}%"
+            " · 占${month + 1}月支出 ${(sum.toFloat() / totalExpense * 100).toInt()}%"
         } else ""
         ModalBottomSheet(
             onDismissRequest = {
@@ -185,7 +267,7 @@ fun StatsScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "${cat.label} · 本月 ${list.size} 笔",
+                        "${cat.label} · ${month + 1}月 ${list.size} 笔",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold
                     )
