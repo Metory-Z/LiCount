@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,13 +31,28 @@ fun RecordsScreen(
     onDelete: (Transaction) -> Unit,
     onEdit: (Transaction) -> Unit,
     modifier: Modifier = Modifier,
-    bottomInset: Dp = 0.dp
+    bottomInset: Dp = 0.dp,
+    /** 当前是否正停在这一页；切回来时把列表带回顶部。 */
+    active: Boolean = true
 ) {
     var editing by remember { mutableStateOf<Transaction?>(null) }
     val dateFormat = remember { SimpleDateFormat("MM.dd", Locale.US) }
     // groupBy 使用 LinkedHashMap，保留倒序输入的日期顺序
     val groups = remember(transactions) {
         transactions.groupBy { TimeUtils.dayStart(it.timestamp) }
+    }
+
+    // Pager 四个页面常驻，LazyColumn 的滚动位置会一直被保留：从首页记完一笔再切回来，
+    // 若之前滑到过下面，就看不到刚记的那笔。这里显式持有 state，在「新增记录」和
+    // 「重新进入本页」两个时机回到顶部；删除、编辑不触发，不会在列表中间乱跳。
+    val listState = rememberLazyListState()
+    var lastCount by remember { mutableStateOf(transactions.size) }
+    LaunchedEffect(transactions.size) {
+        if (transactions.size > lastCount) listState.scrollToItem(0)
+        lastCount = transactions.size
+    }
+    LaunchedEffect(active) {
+        if (active) listState.scrollToItem(0)
     }
 
     if (transactions.isEmpty()) {
@@ -51,6 +67,7 @@ fun RecordsScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 20.dp, end = 20.dp, top = 8.dp,

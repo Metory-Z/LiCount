@@ -93,7 +93,6 @@ private fun AppContent(vm: MainViewModel) {
     val scope = rememberCoroutineScope()
 
     val dashboard by vm.dashboard.collectAsState()
-    val monthTx by vm.monthTransactions.collectAsState(initial = emptyList())
     val pendingRestore by vm.pendingRestore.collectAsState()
     val deleted by vm.deleted.collectAsState()
     val snapshotCount by vm.snapshotCount.collectAsState()
@@ -193,10 +192,12 @@ private fun AppContent(vm: MainViewModel) {
                         onDelete = { vm.deleteTransaction(it) },
                         onEdit = { vm.updateTransaction(it) },
                         modifier = Modifier.padding(top = topInset),
-                        bottomInset = bottomInset
+                        bottomInset = bottomInset,
+                        active = tab == 1
                     )
                     2 -> StatsScreen(
-                        transactions = monthTx,
+                        // 统计页自己按月切换，因此给它全部记录而不是固定的当月窗口
+                        transactions = dashboard.recent,
                         categoryCounts = categoryCounts,
                         onEdit = { vm.updateTransaction(it) },
                         onDelete = { vm.deleteTransaction(it) },
@@ -212,7 +213,8 @@ private fun AppContent(vm: MainViewModel) {
                             vm.addTransactionAt(amount, cat, note, time)
                         },
                         modifier = Modifier.padding(top = topInset),
-                        bottomInset = bottomInset
+                        bottomInset = bottomInset,
+                        active = tab == 3
                     )
                 }
             }
@@ -291,15 +293,15 @@ private fun AppContent(vm: MainViewModel) {
 /**
  * 撤销提示：M3 默认 Snackbar 用 inverseSurface（浅色主题下接近纯黑），
  * 和全 App 的白卡片 / 线性图标不是一个语言。这里换成同款超椭圆白卡 + 主色动作。
- * 圆角用矮卡档位 BlockCorner，与流水行、统计分类行一致；ControlCorner 是按键档位，
- * 用在这张悬浮卡上会显得过方。
+ * 圆角与全局卡片 / 弹层 / 对话框统一用 CardCorner；此前单独用 BlockCorner(22dp)，
+ * 在同样高度下看着比其它白卡更圆一档，是上一轮统一圆角时漏掉的一处。
  */
 @Composable
 private fun ThemedSnackbar(data: SnackbarData) {
     val visuals = data.visuals
     DashboardCard(
         modifier = Modifier.padding(horizontal = 20.dp),
-        radius = BlockCorner,
+        radius = CardCorner,
         contentPadding = PaddingValues(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

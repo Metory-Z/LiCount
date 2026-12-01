@@ -51,7 +51,9 @@ fun CalendarScreen(
     onEdit: (Transaction) -> Unit,
     onAdd: (amountFen: Long, category: String, note: String, timestamp: Long) -> Unit,
     modifier: Modifier = Modifier,
-    bottomInset: Dp = 0.dp
+    bottomInset: Dp = 0.dp,
+    /** 当前是否正停在日历页；切回来时自动回到当前月。 */
+    active: Boolean = true
 ) {
     // 不缓存「今天」：App 常驻跨天/跨月后，今天高亮与「不能给未来记账」仍然正确
     val now = Calendar.getInstance()
@@ -63,6 +65,20 @@ fun CalendarScreen(
     var adding by rememberSaveable { mutableStateOf(false) }
     val defaultCategory = remember(categoryCounts) {
         categoryCounts.maxByOrNull { it.value }?.key ?: Category.presets[0].key
+    }
+
+    // 切回日历页、或系统日期跨到新的月份时，自动回到当前月。
+    // rememberSaveable 会把手动翻到的月份一直留着，跨月后看到的仍是旧日历；
+    // 用户停留在这一页翻月时这三个 key 都不变，不会被强行拉回。
+    LaunchedEffect(active, now.get(Calendar.YEAR), now.get(Calendar.MONTH)) {
+        if (active) {
+            val c = Calendar.getInstance()
+            year = c.get(Calendar.YEAR)
+            month = c.get(Calendar.MONTH)
+            selectedDay = 0
+            editing = null
+            adding = false
+        }
     }
 
     // 当前所选月份的全部记录，按「日」分组
