@@ -2,6 +2,7 @@ package com.licount.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -31,8 +32,10 @@ fun MonthSwitcher(
     onNext: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // 强制铺满父容器宽度：Arrangement.Center 只在 Row 有富余宽度时才生效，
+    // 否则整组箭头+标题会按内容宽度靠左贴边，和日历页的居中效果不一致。
     Row(
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {

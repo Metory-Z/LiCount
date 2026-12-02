@@ -157,8 +157,7 @@ fun CalendarScreen(
                     year = year,
                     month = month,
                     onPrevious = { shiftMonth(-1) },
-                    onNext = { shiftMonth(1) },
-                    modifier = Modifier.fillMaxWidth()
+                    onNext = { shiftMonth(1) }
                 )
 
                 // 星期标题：周末用主色淡字区分
