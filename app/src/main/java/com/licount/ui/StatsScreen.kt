@@ -9,12 +9,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -29,7 +27,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -131,102 +128,80 @@ fun StatsScreen(
     // 换月后列表回到顶部，避免停在上个月分类列表的中间
     LaunchedEffect(year, month) { listState.scrollToItem(0) }
 
-    // 月份切换独立放在内容之外：某个月没有记录时也能切走，不会被空态困住
-    Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            IconButton(onClick = { shiftMonth(-1) }, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = "上个月",
-                    modifier = Modifier.size(20.dp)
-                )
+    // 月份头与趋势图同处一张白卡，与日历页「月份 + 星期 + 网格在同一张卡里」一致，
+    // 不再把月份切换悬在卡片外的背景上。趋势卡空月份也保留（全 0 时是一条贴底基线），
+    // 切月时卡片位置不跳，且没有记录的月份仍能点箭头切走，不会被空态困住。
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 20.dp, end = 20.dp, top = 8.dp,
+            bottom = bottomInset + 12.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // 每日收支趋势图
+        item {
+            DashboardCard(
+                contentPadding = DashboardCardPadding,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MonthSwitcher(
+                        year = year,
+                        month = month,
+                        onPrevious = { shiftMonth(-1) },
+                        onNext = { shiftMonth(1) }
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (isCurrentMonth) "本月趋势" else "${month + 1}月趋势",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Legend("支出", MaterialTheme.colorScheme.error)
+                            Legend("收入", MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    TrendChart(
+                        expense = dailyExpense,
+                        income = dailyIncome,
+                        expenseColor = MaterialTheme.colorScheme.error,
+                        incomeColor = MaterialTheme.colorScheme.primary,
+                        gridColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
+                }
             }
-            Text(
-                "${year}年${month + 1}月",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 20.dp)
-            )
-            IconButton(onClick = { shiftMonth(1) }, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "下个月",
-                    modifier = Modifier.size(20.dp)
+        }
+
+        // 空月份仍给整页提示，但月份切换已经在上方卡里，不会被空态困住
+        if (monthTransactions.isEmpty()) {
+            item {
+                EmptyState(
+                    glyph = AppGlyphs.stats,
+                    title = "还没有记录",
+                    subtitle = "点上方箭头切换月份，或去首页记一笔"
                 )
             }
         }
 
-        if (monthTransactions.isEmpty()) {
-            EmptyState(
-                glyph = AppGlyphs.stats,
-                title = "还没有记录",
-                subtitle = "这个月有收支后，这里会显示趋势和分类占比",
-                modifier = Modifier.weight(1f)
+        items(expenseByCategory, key = { it.first }) { (key, amount) ->
+            val cat = Category.byKey(key)
+            val ratio = if (totalExpense == 0L) 0f else amount.toFloat() / totalExpense
+            CategoryBar(
+                cat = cat,
+                amount = amount,
+                ratio = ratio,
+                onClick = {
+                    selectedKey = key
+                    editing = null
+                }
             )
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(
-                    start = 20.dp, end = 20.dp, top = 4.dp,
-                    bottom = bottomInset + 12.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // 每日收支趋势图
-                item {
-                    DashboardCard(
-                        contentPadding = DashboardCardPadding,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    if (isCurrentMonth) "本月趋势" else "${month + 1}月趋势",
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Legend("支出", MaterialTheme.colorScheme.error)
-                                    Legend("收入", MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                            TrendChart(
-                                expense = dailyExpense,
-                                income = dailyIncome,
-                                expenseColor = MaterialTheme.colorScheme.error,
-                                incomeColor = MaterialTheme.colorScheme.primary,
-                                gridColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                            )
-                        }
-                    }
-                }
-                items(expenseByCategory, key = { it.first }) { (key, amount) ->
-                    val cat = Category.byKey(key)
-                    val ratio = if (totalExpense == 0L) 0f else amount.toFloat() / totalExpense
-                    CategoryBar(
-                        cat = cat,
-                        amount = amount,
-                        ratio = ratio,
-                        onClick = {
-                            selectedKey = key
-                            editing = null
-                        }
-                    )
-                }
-            }
         }
     }
 

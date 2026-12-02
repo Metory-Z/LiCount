@@ -6,9 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -155,33 +152,14 @@ fun CalendarScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // 标题居中，箭头紧挨标题，而不是被 SpaceBetween 顶到屏幕两端
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    IconButton(onClick = { shiftMonth(-1) }, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = "上个月",
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Text(
-                        "${year}年${month + 1}月",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 20.dp)
-                    )
-                    IconButton(onClick = { shiftMonth(1) }, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "下个月",
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+                // 与统计页共用同一套月份切换条，避免两页的箭头 / 标题档位各自漂移
+                MonthSwitcher(
+                    year = year,
+                    month = month,
+                    onPrevious = { shiftMonth(-1) },
+                    onNext = { shiftMonth(1) },
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 // 星期标题：周末用主色淡字区分
                 Row(modifier = Modifier.fillMaxWidth()) {
